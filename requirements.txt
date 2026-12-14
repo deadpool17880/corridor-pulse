@@ -1,0 +1,10 @@
+fastapi>=0.115.0
+uvicorn>=0.32.0
+numpy>=1.26.0
+scipy>=1.13.0
+pydantic>=2.9.0
+
+# Optional for live on-demand neural inference (/api/infer-media):
+# ultralytics>=8.3.0
+# transformers>=4.45.0
+# torch>=2.4.0
