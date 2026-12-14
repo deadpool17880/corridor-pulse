@@ -1,0 +1,13 @@
+[project]
+name = "corridorpulse"
+version = "1.0.0"
+description = "CorridorPulse (Mission 02: Echoes of the Wild) — Nilgiris wildlife trajectory and automated conflict shield"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn>=0.32.0",
+  "numpy>=1.26.0",
+  "scipy>=1.13.0",
+  "pydantic>=2.9.0",
+]
+

@@ -13,4 +13,4 @@ fi
 PORT="${PORT:-8020}"
 cd "$ROOT"
 echo "Starting CorridorPulse Command Center at http://127.0.0.1:${PORT}"
-exec "$PY" -m uvicorn backend.app:app --host 127.0.0.1 --port "$PORT"
+exec "$PY" -m uvicorn main:app --host 127.0.0.1 --port "$PORT"

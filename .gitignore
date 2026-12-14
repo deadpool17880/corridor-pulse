@@ -5,9 +5,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Node / Vite
+# Node / Vite (keep frontend/dist tracked for zero-Node serverless FastAPI hosts)
 frontend/node_modules/
-frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 *.local
