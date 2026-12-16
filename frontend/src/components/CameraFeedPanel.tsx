@@ -14,6 +14,7 @@ import type {
   SensorNode,
   TrajectoryPrediction,
 } from '../types';
+import { ProgressButton, TabPillGlide } from './MotionUI';
 
 interface CameraFeedPanelProps {
   nodes: SensorNode[];
@@ -275,26 +276,17 @@ export const CameraFeedPanel: React.FC<CameraFeedPanelProps> = ({
 
         <div className="control-field">
           <label>Behavioral State</label>
-          <div className="behavior-toggle" role="group" aria-label="Behavioral state">
-            <button
-              type="button"
-              className="pill-btn"
-              aria-pressed={behavior === 'calm_grazing'}
-              onClick={() => onChangeParams({ behavior: 'calm_grazing' })}
-              style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '0.28rem 0.4rem' }}
-            >
-              Calm Grazing
-            </button>
-            <button
-              type="button"
-              className="pill-btn danger"
-              aria-pressed={behavior === 'agitated_running'}
-              onClick={() => onChangeParams({ behavior: 'agitated_running' })}
-              style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '0.28rem 0.4rem' }}
-            >
-              Agitated / Run
-            </button>
-          </div>
+          <TabPillGlide<ScenarioPreset['behavior']>
+            className="behavior-toggle"
+            btnClassName="pill-btn compact"
+            ariaLabel="Behavioral state"
+            value={behavior}
+            onChange={(val) => onChangeParams({ behavior: val })}
+            items={[
+              { id: 'calm_grazing', label: 'Calm Grazing' },
+              { id: 'agitated_running', label: 'Agitated / Run' },
+            ]}
+          />
         </div>
 
         <div className="control-field">
@@ -363,7 +355,7 @@ export const CameraFeedPanel: React.FC<CameraFeedPanelProps> = ({
         >
           <button
             type="button"
-            className="pill-btn"
+            className="pill-btn squash-action"
             aria-pressed={thermalFilter}
             onClick={() => setThermalFilter((v) => !v)}
             style={{ flex: 1, justifyContent: 'center', fontSize: '0.72rem', whiteSpace: 'nowrap', padding: '0.3rem 0.45rem' }}
@@ -371,16 +363,17 @@ export const CameraFeedPanel: React.FC<CameraFeedPanelProps> = ({
             <Thermometer size={13} aria-hidden="true" />
             {thermalFilter ? 'IR On' : 'Thermal IR'}
           </button>
-          <button
-            type="button"
+          <ProgressButton
             className="pill-btn active"
-            disabled={neuralLoading}
+            busy={neuralLoading}
+            busyLabel="Running…"
+            doneLabel="Verified ✓"
             onClick={onRunNeuralInfer}
             style={{ flex: 1.5, justifyContent: 'center', fontSize: '0.72rem', whiteSpace: 'nowrap', padding: '0.3rem 0.45rem' }}
           >
             <Cpu size={13} aria-hidden="true" />
-            {neuralLoading ? 'Running…' : 'Run YOLOv8+AST'}
-          </button>
+            <span>Run YOLOv8+AST</span>
+          </ProgressButton>
         </div>
       </div>
     </section>

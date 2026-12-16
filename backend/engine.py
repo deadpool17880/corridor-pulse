@@ -278,6 +278,12 @@ class CorridorEngine:
 
     def __init__(self) -> None:
         self.osm = json.loads((DATA_DIR / "corridor_osm.json").read_text())
+        rw_path = DATA_DIR / "corridor_reserves_water.json"
+        self.reserves_water = (
+            json.loads(rw_path.read_text())
+            if rw_path.exists()
+            else {"reserves": [], "waterbodies": [], "waterways": []}
+        )
         self.bounds = self.osm["bounds"]
         dem = np.load(DATA_DIR / "corridor_dem.npz")
         self.elev_full = dem["elevation_m"].astype(np.float32)
@@ -779,6 +785,8 @@ class CorridorEngine:
             "waterways": self.osm["waterways"],
             "places": self.osm["places"],
             "estates_and_villages": self.osm["estates_and_villages"],
+            "reserves": self.reserves_water.get("reserves", []),
+            "waterbodies": self.reserves_water.get("waterbodies", []),
             "nodes": SENSOR_NODES,
             "scenarios": SCENARIO_PRESETS,
             "species_profiles": {

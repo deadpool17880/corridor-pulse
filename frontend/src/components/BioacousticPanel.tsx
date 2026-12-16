@@ -13,6 +13,7 @@ import type {
   SpectrogramPayload,
   TrajectoryPrediction,
 } from '../types';
+import { MagneticButton, SkeletonBlock } from './MotionUI';
 
 interface BioacousticPanelProps {
   audioFile: string;
@@ -20,6 +21,7 @@ interface BioacousticPanelProps {
   spectrogram: SpectrogramPayload | null;
   prediction: TrajectoryPrediction;
   neuralResult: NeuralInferResponse | null;
+  neuralLoading?: boolean;
   scenarios: ScenarioPreset[];
   activeScenarioId: string;
   isAnimating: boolean;
@@ -32,12 +34,15 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
   spectrogram,
   prediction,
   neuralResult,
+  neuralLoading = false,
   scenarios,
   activeScenarioId,
   isAnimating,
   onSelectScenario,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const specBufferRef = useRef<HTMLCanvasElement | null>(null);
+  const specKeyRef = useRef<string>('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingAudio, setPlayingAudio] = useState(false);
 
@@ -50,29 +55,33 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
     }
   }, [audioFile]);
 
-  // Draw real FFT spectrogram + animated telemetry playhead
+  // Pre-render FFT spectrogram cells ONCE into offscreen canvas, then only animate lightweight playhead line
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !spectrogram) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let raf = 0;
-    let phase = 0;
+    if (!specBufferRef.current) {
+      specBufferRef.current = document.createElement('canvas');
+    }
+    const off = specBufferRef.current;
 
-    const render = () => {
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(240, Math.floor(rect.width));
-      const h = Math.max(96, Math.floor(rect.height));
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rebuildStaticBuffer = (w: number, h: number, dpr: number) => {
+      const targetW = Math.round(w * dpr);
+      const targetH = Math.round(h * dpr);
+      const key = `${spectrogram.audio_file}:${targetW}x${targetH}`;
+      if (specKeyRef.current === key && off.width === targetW && off.height === targetH) return;
+      specKeyRef.current = key;
+      off.width = targetW;
+      off.height = targetH;
 
-      ctx.fillStyle = '#060c09';
-      ctx.fillRect(0, 0, w, h);
+      const octx = off.getContext('2d');
+      if (!octx) return;
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      octx.fillStyle = '#060c09';
+      octx.fillRect(0, 0, w, h);
 
       const { bins, cols, matrix } = spectrogram;
       const cellW = w / cols;
@@ -82,7 +91,6 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
         const y = h - (b + 1) * cellH;
         for (let c = 0; c < cols; c++) {
           const val = matrix[b]?.[c] ?? 0;
-          // Emerald -> Cyan -> Amber/Orange acoustic energy ramp
           let r = 8;
           let g = 24;
           let bl = 20;
@@ -102,44 +110,63 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
             g = Math.round(18 + t * 162);
             bl = Math.round(15 + t * 145);
           }
-          ctx.fillStyle = `rgb(${r},${g},${bl})`;
-          ctx.fillRect(c * cellW, y, Math.ceil(cellW), Math.ceil(cellH));
+          octx.fillStyle = `rgb(${r},${g},${bl})`;
+          octx.fillRect(c * cellW, y, Math.ceil(cellW), Math.ceil(cellH));
         }
       }
 
-      // 1.5 kHz - 7.5 kHz Biophony band guide lines
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.setLineDash([4, 4]);
+      // 1.5 kHz Biophony band threshold & labels baked once
+      octx.strokeStyle = 'rgba(255,255,255,0.18)';
+      octx.setLineDash([4, 4]);
       const yBioLow = h * (1 - 1500 / spectrogram.freq_max_hz);
-      ctx.beginPath();
-      ctx.moveTo(0, yBioLow);
-      ctx.lineTo(w, yBioLow);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      octx.beginPath();
+      octx.moveTo(0, yBioLow);
+      octx.lineTo(w, yBioLow);
+      octx.stroke();
+      octx.setLineDash([]);
 
-      // Moving playhead sweep
+      octx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+      octx.font = '10px ui-monospace, monospace';
+      octx.fillText(`0–${(spectrogram.freq_max_hz / 1000).toFixed(1)} kHz FFT`, 8, 13);
+      octx.fillText('1.5 kHz Biophony Threshold', 8, Math.max(26, yBioLow - 4));
+    };
+
+    let raf = 0;
+    let phase = 0;
+
+    const renderFrame = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(240, Math.floor(rect.width));
+      const h = Math.max(96, Math.floor(rect.height));
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+
+      rebuildStaticBuffer(w, h, dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(off, 0, 0, w, h);
+
       if (isAnimating) {
         phase = (phase + 0.0045) % 1;
       }
       const px = phase * w;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(px, 0);
       ctx.lineTo(px, h);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
-      ctx.font = '10px ui-monospace, monospace';
-      ctx.fillText(`0–${(spectrogram.freq_max_hz / 1000).toFixed(1)} kHz FFT`, 8, 13);
-      ctx.fillText('1.5 kHz Biophony Threshold', 8, Math.max(26, yBioLow - 4));
-
       if (isAnimating) {
-        raf = requestAnimationFrame(render);
+        raf = requestAnimationFrame(renderFrame);
       }
     };
 
-    render();
+    renderFrame();
     return () => cancelAnimationFrame(raf);
   }, [spectrogram, isAnimating]);
 
@@ -176,131 +203,87 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
                 DEAD-ZONE ({dz.silence_drop_ratio})
               </span>
             )}
-            <button
+            <MagneticButton
               type="button"
               className="pill-btn"
               aria-pressed={playingAudio}
               onClick={toggleAudio}
               style={{ fontSize: '0.72rem', padding: '0.24rem 0.55rem' }}
             >
-              {playingAudio ? (
-                <Volume2 size={13} aria-hidden="true" />
-              ) : (
-                <VolumeX size={13} aria-hidden="true" />
-              )}
+              {playingAudio ? <Volume2 size={13} aria-hidden="true" /> : <VolumeX size={13} aria-hidden="true" />}
               {playingAudio ? 'Mute' : 'Listen WAV'}
-            </button>
+            </MagneticButton>
           </div>
         </div>
 
-        <audio
-          ref={audioRef}
-          src={`/media/${audioFile}`}
-          onEnded={() => setPlayingAudio(false)}
-        />
+        <audio ref={audioRef} src={`/media/${audioFile}`} onEnded={() => setPlayingAudio(false)} />
 
-        <canvas
-          ref={canvasRef}
-          className="spectrogram-canvas"
-          role="img"
-          aria-label={`Live FFT bioacoustic spectrogram for ${audioFile}`}
-        />
+        {!spectrogram ? (
+          <SkeletonBlock height={112} />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            className="spectrogram-canvas handoff-fade"
+            role="img"
+            aria-label={`Live FFT bioacoustic spectrogram for ${audioFile}`}
+          />
+        )}
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '0.75rem',
-          }}
-        >
-          {/* Audio Classification Scores */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
           <div>
-            <div
-              className="panel-sub"
-              style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}
-            >
+            <div className="panel-sub" style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}>
               {neuralResult && neuralResult.audio.classes.length > 0
                 ? `AST-AudioSet (${neuralResult.audio.latency_ms}ms)`
                 : 'Audio Event Confidence'}
             </div>
-            <div className="metric-bars">
-              {shownClasses.slice(0, 4).map((cls) => (
-                <div className="metric-row" key={cls.label}>
-                  <span
-                    title={cls.label}
-                    style={{
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {cls.label}
-                  </span>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        inlineSize: `${Math.round(cls.score * 100)}%`,
-                        background:
-                          cls.score > 0.75
-                            ? 'var(--accent-amber)'
-                            : 'var(--accent-cyan)',
-                      }}
-                    />
+            {neuralLoading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                <SkeletonBlock height={14} />
+                <SkeletonBlock height={14} />
+                <SkeletonBlock height={14} />
+              </div>
+            ) : (
+              <div className="metric-bars handoff-fade">
+                {shownClasses.slice(0, 4).map((cls) => (
+                  <div className="metric-row" key={cls.label}>
+                    <span title={cls.label} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {cls.label}
+                    </span>
+                    <div className="bar-track">
+                      <div
+                        className="bar-fill"
+                        style={{
+                          inlineSize: `${Math.round(cls.score * 100)}%`,
+                          background: cls.score > 0.75 ? 'var(--accent-amber)' : 'var(--accent-cyan)',
+                        }}
+                      />
+                    </div>
+                    <span className="mono" style={{ textAlign: 'end' }}>
+                      {Math.round(cls.score * 100)}%
+                    </span>
                   </div>
-                  <span className="mono" style={{ textAlign: 'end' }}>
-                    {Math.round(cls.score * 100)}%
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Fog-Resilient Multimodal Weighting */}
           <div>
-            <div
-              className="panel-sub"
-              style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}
-            >
+            <div className="panel-sub" style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}>
               Fusion Weights (
-              {prediction.fusion.mode === 'FOG_ACOUSTIC_PRIORITY'
-                ? 'Fog Acoustic Mode'
-                : 'Clear Multimodal'}
+              {prediction.fusion.mode === 'FOG_ACOUSTIC_PRIORITY' ? 'Fog Acoustic Mode' : 'Clear Multimodal'}
               )
             </div>
             <div className="metric-bars">
               {[
-                {
-                  name: 'Vision (YOLOv8)',
-                  val: fusionWeights.vision_cv,
-                  color: 'var(--accent-emerald)',
-                },
-                {
-                  name: 'Audio (AST/YAMNet)',
-                  val: fusionWeights.acoustic_ml,
-                  color: 'var(--accent-cyan)',
-                },
-                {
-                  name: 'Dead-Zone Index',
-                  val: fusionWeights.deadzone_index,
-                  color: 'var(--accent-crimson)',
-                },
-                {
-                  name: 'Thermal IR',
-                  val: fusionWeights.thermal_ir,
-                  color: 'var(--accent-amber)',
-                },
+                { name: 'Vision (YOLOv8)', val: fusionWeights.vision_cv, color: 'var(--accent-emerald)' },
+                { name: 'Audio (AST/YAMNet)', val: fusionWeights.acoustic_ml, color: 'var(--accent-cyan)' },
+                { name: 'Dead-Zone Index', val: fusionWeights.deadzone_index, color: 'var(--accent-crimson)' },
+                { name: 'Thermal IR', val: fusionWeights.thermal_ir, color: 'var(--accent-amber)' },
               ].map((m) => (
                 <div className="metric-row" key={m.name}>
                   <span>{m.name}</span>
                   <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        inlineSize: `${Math.round(m.val * 100)}%`,
-                        background: m.color,
-                      }}
-                    />
+                    <div className="bar-fill" style={{ inlineSize: `${Math.round(m.val * 100)}%`, background: m.color }} />
                   </div>
                   <span className="mono" style={{ textAlign: 'end' }}>
                     {Math.round(m.val * 100)}%
@@ -312,7 +295,6 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
         </div>
       </section>
 
-      {/* Border Detection Feed */}
       <section className="panel" aria-label="Border Sensor Trigger Stream">
         <div className="panel-header">
           <h2 className="panel-title">
@@ -332,13 +314,10 @@ export const BioacousticPanel: React.FC<BioacousticPanelProps> = ({
                   onClick={() => onSelectScenario(sc.id)}
                 >
                   <span>
-                    <strong className="mono">{sc.node_id}</strong> ·{' '}
-                    {sc.title}
+                    <strong className="mono">{sc.node_id}</strong> · {sc.title}
                   </span>
                   <span
-                    className={`status-badge ${
-                      sc.behavior === 'agitated_running' ? 'critical' : 'watch'
-                    }`}
+                    className={`status-badge ${sc.behavior === 'agitated_running' ? 'critical' : 'watch'}`}
                     style={{ padding: '0.12rem 0.45rem', fontSize: '0.68rem' }}
                   >
                     {sc.behavior === 'agitated_running' ? 'FAST' : 'CALM'}

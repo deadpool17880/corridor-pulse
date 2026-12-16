@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Moon,
-  Pause,
-  Play,
   Radar,
-  RefreshCw,
   ShieldCheck,
-  Sun,
 } from 'lucide-react';
 import { BioacousticPanel } from './components/BioacousticPanel';
 import { CameraFeedPanel } from './components/CameraFeedPanel';
 import { ConflictShieldPanel } from './components/ConflictShieldPanel';
 import { CorridorMap } from './components/CorridorMap';
+import { SkeletonBlock, TabPillGlide, ToggleSquash } from './components/MotionUI';
 import type {
   BootstrapPayload,
   NeuralInferResponse,
@@ -327,17 +323,30 @@ export default function App() {
 
   if (!bootstrap || !prediction) {
     return (
-      <main
-        style={{
-          display: 'grid',
-          placeItems: 'center',
-          minBlockSize: '100dvb',
-        }}
-      >
-        <p className="mono">
-          Loading Nilgiris SRTM DEM &amp; CorridorPulse Telemetry…
-        </p>
-      </main>
+      <div className="app-shell">
+        <header className="command-header">
+          <div className="brand-block">
+            <div className="brand-emblem" aria-hidden="true"><Radar size={20} /></div>
+            <div>
+              <h1 className="brand-title">CorridorPulse <span className="mission-tag">Mission 02 · Echoes of the Wild</span></h1>
+              <p className="brand-subtitle">Hydrating Nilgiris SRTM DEM, Mudumalai–Bandipur reserves &amp; GRU corridors…</p>
+            </div>
+          </div>
+        </header>
+        <main className="command-deck">
+          <div className="pane-left">
+            <section className="panel"><SkeletonBlock height={280} /></section>
+            <section className="panel"><SkeletonBlock height={200} /></section>
+          </div>
+          <div className="pane-right">
+            <section className="map-panel"><SkeletonBlock height="100%" /></section>
+            <section className="shield-grid">
+              <div className="shield-card"><SkeletonBlock height={110} /></div>
+              <div className="shield-card"><SkeletonBlock height={110} /></div>
+            </section>
+          </div>
+        </main>
+      </div>
     );
   }
 
@@ -379,59 +388,40 @@ export default function App() {
         </div>
 
         <div className="header-controls">
-          <button
-            type="button"
-            className="pill-btn"
-            aria-pressed={autoCycle}
-            onClick={() => setAutoCycle((v) => !v)}
-          >
-            <RefreshCw size={13} aria-hidden="true" />
-            {autoCycle ? 'Auto-Cycle On' : 'Auto-Cycle'}
-          </button>
+          <ToggleSquash
+            checked={autoCycle}
+            onChange={() => setAutoCycle((v) => !v)}
+            label={autoCycle ? 'Auto-Cycle' : 'Auto-Cycle'}
+            className="header-squash"
+          />
 
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={() => setIsAnimating((v) => !v)}
-          >
-            {isAnimating ? (
-              <Pause size={13} aria-hidden="true" />
-            ) : (
-              <Play size={13} aria-hidden="true" />
-            )}
-            {isAnimating ? 'Pause Motion' : 'Play Motion'}
-          </button>
+          <ToggleSquash
+            checked={isAnimating}
+            onChange={() => setIsAnimating((v) => !v)}
+            label={isAnimating ? 'Motion On' : 'Motion Paused'}
+            className="header-squash"
+          />
 
-          <button
-            type="button"
-            className="pill-btn"
-            aria-label={`Switch to ${theme === 'dark' ? 'daylight' : 'night ops'} theme`}
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-          >
-            {theme === 'dark' ? (
-              <Sun size={13} aria-hidden="true" />
-            ) : (
-              <Moon size={13} aria-hidden="true" />
-            )}
-            {theme === 'dark' ? 'Daylight' : 'Night Ops'}
-          </button>
+          <ToggleSquash
+            checked={theme === 'light'}
+            onChange={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            label={theme === 'light' ? 'Daylight' : 'Night Ops'}
+            className="header-squash"
+          />
         </div>
       </header>
 
       {/* Scenario Bar & Live Shield Telemetry */}
       <nav className="scenario-bar" aria-label="Incident simulation scenarios">
         <span className="scenario-label">Scenarios:</span>
-        {bootstrap.scenarios.map((sc) => (
-          <button
-            key={sc.id}
-            type="button"
-            className="pill-btn"
-            aria-pressed={sc.id === activeScenarioId}
-            onClick={() => handleSelectScenario(sc.id)}
-          >
-            {sc.short_label}
-          </button>
-        ))}
+        <TabPillGlide
+          className="cp-pill-group"
+          btnClassName="pill-btn compact"
+          ariaLabel="Incident simulation scenarios"
+          value={activeScenarioId}
+          onChange={handleSelectScenario}
+          items={bootstrap.scenarios.map((sc) => ({ id: sc.id, label: sc.short_label }))}
+        />
 
         <div className="kpi-strip">
           {prediction.fusion.mode === 'FOG_ACOUSTIC_PRIORITY' && (
@@ -476,6 +466,7 @@ export default function App() {
             spectrogram={spectrogram}
             prediction={prediction}
             neuralResult={neuralResult}
+            neuralLoading={neuralLoading}
             scenarios={bootstrap.scenarios}
             activeScenarioId={activeScenarioId}
             isAnimating={isAnimating}

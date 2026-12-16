@@ -189,6 +189,16 @@ export interface TrajectoryPrediction {
   };
 }
 
+export interface GeoPolygonFeature {
+  id: string;
+  name: string;
+  kind: string;
+  color?: string;
+  rings: [number, number][][];
+}
+
+export type CorridorBasemapMode = 'google_topo' | 'google_street' | 'nasa_satellite' | 'dark_relief';
+
 export interface BootstrapPayload {
   bounds: GeoBounds;
   grid_shape: [number, number];
@@ -200,6 +210,8 @@ export interface BootstrapPayload {
   waterways: Waterway[];
   places: PlacePoint[];
   estates_and_villages: EstatePerimeter[];
+  reserves?: GeoPolygonFeature[];
+  waterbodies?: GeoPolygonFeature[];
   nodes: SensorNode[];
   scenarios: ScenarioPreset[];
   initial_prediction: TrajectoryPrediction;

@@ -10,6 +10,7 @@ import {
   TrafficCone,
 } from 'lucide-react';
 import type { TrajectoryPrediction } from '../types';
+import { HoldConfirmButton, MagneticButton, VelocityTiltCard } from './MotionUI';
 
 interface ConflictShieldPanelProps {
   prediction: TrajectoryPrediction;
@@ -47,7 +48,7 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
       aria-label="Step 3 Automated Conflict Shield"
     >
       {/* Highway Mode Card */}
-      <div className={`shield-card ${hwSeverityClass}`}>
+      <VelocityTiltCard className={`shield-card ${hwSeverityClass}`}>
         <div className="panel-header">
           <h2 className="panel-title">
             <TrafficCone size={15} aria-hidden="true" />
@@ -131,23 +132,23 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
                 ? `Patrol Unit En Route (${topHighway.segment_id})`
                 : topHighway.patrol_status}
             </span>
-            <button
-              type="button"
+            <HoldConfirmButton
               className="pill-btn"
-              aria-pressed={!!patrolAcked[topHighway.segment_id]}
-              onClick={() =>
+              holdMs={550}
+              pressed={!!patrolAcked[topHighway.segment_id]}
+              onConfirm={() =>
                 setPatrolAcked((prev) => ({
                   ...prev,
                   [topHighway.segment_id]: !prev[topHighway.segment_id],
                 }))
               }
-              style={{ fontSize: '0.72rem', padding: '0.24rem 0.55rem' }}
+              title="Hold 0.55s to dispatch/acknowledge unit"
             >
               <CheckCircle2 size={12} aria-hidden="true" />
               {patrolAcked[topHighway.segment_id]
                 ? 'Patrol Confirmed'
-                : 'Acknowledge Patrol'}
-            </button>
+                : 'Hold Ack Patrol'}
+            </HoldConfirmButton>
           </div>
         )}
 
@@ -163,10 +164,10 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
               .join(' · ')}
           </div>
         )}
-      </div>
+      </VelocityTiltCard>
 
       {/* Village / Tea Estate Mode Card */}
-      <div className={`shield-card ${estSeverityClass}`}>
+      <VelocityTiltCard className={`shield-card ${estSeverityClass}`}>
         <div className="panel-header">
           <h2 className="panel-title">
             <MessageSquareWarning size={15} aria-hidden="true" />
@@ -206,7 +207,7 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
                   ETA {topEstate.eta_minutes}m
                 </span>
               </span>
-              <button
+              <MagneticButton
                 type="button"
                 className="pill-btn"
                 onClick={() => setSmsLang((l) => (l === 'en' ? 'ta' : 'en'))}
@@ -214,7 +215,7 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
               >
                 <Languages size={12} aria-hidden="true" />
                 {smsLang === 'en' ? 'Switch தமிழ்' : 'Switch EN'}
-              </button>
+              </MagneticButton>
             </div>
 
             <div className="sms-preview" lang={smsLang === 'ta' ? 'ta' : 'en'}>
@@ -242,22 +243,22 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
                 </strong>{' '}
                 ({topEstate.deterrent_system})
               </span>
-              <button
-                type="button"
+              <HoldConfirmButton
                 className="pill-btn"
-                aria-pressed={!!deterrentOverride[topEstate.estate_id]}
-                onClick={() =>
+                holdMs={550}
+                pressed={!!deterrentOverride[topEstate.estate_id]}
+                onConfirm={() =>
                   setDeterrentOverride((prev) => ({
                     ...prev,
                     [topEstate.estate_id]: !prev[topEstate.estate_id],
                   }))
                 }
-                style={{ fontSize: '0.72rem', padding: '0.24rem 0.55rem' }}
+                title="Hold 0.55s to pulse bioacoustic/strobe deterrent"
               >
                 {deterrentOverride[topEstate.estate_id]
                   ? 'Pulse Active'
-                  : 'Test Deterrent'}
-              </button>
+                  : 'Hold Test Deterrent'}
+              </HoldConfirmButton>
             </div>
           </>
         ) : (
@@ -266,7 +267,7 @@ export const ConflictShieldPanel: React.FC<ConflictShieldPanelProps> = ({
             trajectory cone. Deterrent arrays remain on low-power passive standby.
           </div>
         )}
-      </div>
+      </VelocityTiltCard>
     </section>
   );
 };
